@@ -1551,7 +1551,7 @@ function exporterHistoriquePDF() {
 
     const colonnes = [
         "Agent", "Équipe", "Date Formation", "Date Saisie", 
-        "Activité", "Thème / Module", "Début", "Fin", "Durée", "Statut"
+        "Activité", "Thème / Module", "Début", "Fin", "Durée", "Statut", "Commentaires"
     ];
 
     const lignes = lignesVisibles.map(tr => {
