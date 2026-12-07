@@ -1535,8 +1535,8 @@ function exporterHistoriquePDF() {
         return;
     }
 
+    // Récupère TOUTES les lignes du DOM, même celles cachées par la barre de scroll
     const trs = Array.from(tbody.querySelectorAll("tr"));
-    // Ignore le message "Aucune donnée" (qui n'a qu'un seul <td> avec colspan="11")
     const lignesVisibles = trs.filter(tr => {
         return tr.querySelectorAll("td").length > 1 && tr.style.display !== "none";
     });
@@ -1545,6 +1545,9 @@ function exporterHistoriquePDF() {
         alert("Aucune donnée à exporter.");
         return;
     }
+
+    const inputRefWact = document.getElementById("hist-ref-wact");
+    const dateRefWact = inputRefWact ? inputRefWact.value : "";
 
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
@@ -1557,11 +1560,11 @@ function exporterHistoriquePDF() {
         "Activité", "Thème / Module", "Début", "Fin", "Durée", "Statut", "Commentaires"
     ];
 
-    // Extraction directe dans l'ordre exact affiché à l'écran
+    // Extraction dans l'ordre exact affiché à l'écran
     const lignes = lignesVisibles.map(tr => {
         const tds = tr.querySelectorAll("td");
 
-        // 1. Nettoyage du nom de l'agent (retire les émojis, garde accents/apostrophes)
+        // 1. Agent (retire les émojis tout en gardant les accents et apostrophes)
         let rawAgentText = tds[0]?.innerText || tds[0]?.textContent || "-";
         rawAgentText = rawAgentText.replace(/[\p{Extended_Pictographic}]/gu, '');
 
@@ -1574,8 +1577,8 @@ function exporterHistoriquePDF() {
         const dateFormation = tds[2]?.textContent.trim() || "-";
         const dateSaisie = tds[3]?.textContent.trim() || "-";
         const activite = tds[4]?.textContent.trim() || "-";
-        
-        // Gestion du cas où une ligne est en cours d'édition (<select> ou <input>)
+
+        // 2. Gestion des champs dynamiques (si une ligne est en cours d'édition)
         const selectForm = tds[5]?.querySelector("select");
         const theme = selectForm ? selectForm.value : (tds[5]?.textContent.trim() || "-");
 
@@ -1587,13 +1590,15 @@ function exporterHistoriquePDF() {
 
         const duree = tds[8]?.textContent.trim() || "-";
 
-        // 2. Statut identique à l'écran (via la classe tr-cloture ou le texte du badge)
+        // 3. Statut W@ct identique à l'écran
         const tdActionText = tds[9]?.textContent || "";
         const estCloture = tr.classList.contains("tr-cloture") || 
-                           (tdActionText.includes("Saisi") && !tdActionText.includes("à Saisir"));
+                           (tdActionText.includes("Saisi") && !tdActionText.includes("à Saisir")) ||
+                           Boolean(dateRefWact && dateSaisie !== "-" && dateSaisie <= dateRefWact);
+
         const statutTexte = estCloture ? "Web@ct Saisi" : "Web@ct à Saisir";
 
-        // 3. Récupération du commentaire depuis le <textarea> (si ouvert) ou le <span> (si clôturé)
+        // 4. Récupération des commentaires (depuis le <textarea> si ouvert, ou le <span> si clôturé)
         const textareaComm = tds[10]?.querySelector("textarea");
         const commentaires = textareaComm 
             ? (textareaComm.value.trim() || "-") 
@@ -1610,9 +1615,9 @@ function exporterHistoriquePDF() {
         styles: { fontSize: 7.5, cellPadding: 2, overflow: 'linebreak' },
         headStyles: { fillColor: [30, 41, 59] },
         columnStyles: {
-            0: { cellWidth: 32 }, // Agent
-            5: { cellWidth: 38 }, // Thème / Module
-            10: { cellWidth: 40 } // Commentaires (évite d'écraser les autres colonnes)
+            0: { cellWidth: 32 },  // Agent
+            5: { cellWidth: 38 },  // Thème / Module
+            10: { cellWidth: 42 }  // Commentaires (évite d'écraser le reste du tableau)
         },
         didParseCell: function(data) {
             if (data.section === 'body' && data.column.index === 9) {
