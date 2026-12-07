@@ -1524,11 +1524,6 @@ async function supprimerLigneHistorique(index) {
 }
 
 function exporterHistoriquePDF() {
-    if (!window.jspdf || !window.jspdf.jsPDF) {
-        alert("La bibliothèque jsPDF n'est pas chargée.");
-        return;
-    }
-
     const tbody = document.getElementById("tbody-historique");
     if (!tbody) {
         alert("Impossible de trouver le tableau d'historique.");
@@ -1545,16 +1540,8 @@ function exporterHistoriquePDF() {
         return;
     }
 
-    // Fonction utilitaire pour convertir JJ/MM/AAAA en timestamp comparable
-    const parseDateFR = (dateStr) => {
-        if (!dateStr || dateStr === "-") return 0;
-        if (dateStr.includes("-")) return new Date(dateStr).getTime(); // Format AAAA-MM-JJ
-        const [jour, mois, annee] = dateStr.split("/");
-        return new Date(`${annee}-${mois}-${jour}`).getTime();
-    };
-
     const inputRefWact = document.getElementById("hist-ref-wact");
-    const timestampRefWact = inputRefWact?.value ? parseDateFR(inputRefWact.value) : 0;
+    const dateRefWact = inputRefWact ? inputRefWact.value : "";
 
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
@@ -1571,11 +1558,10 @@ function exporterHistoriquePDF() {
         const tds = tr.querySelectorAll("td");
 
         let rawAgentText = tds[0]?.innerText || tds[0]?.textContent || "-";
-        // Retire les émojis tout en conservant les accents, apostrophes et tirets
-        rawAgentText = rawAgentText.replace(/[\p{Extended_Pictographic}]/gu, '');
+        rawAgentText = rawAgentText.replace(/[\u{1F300}-\u{1F9FF}]/gu, '').replace(/[^\x00-\x7FàâäéèêëîïôöùûüçÀÂÄÉÈÊËÎÏÔÖÙÛÜÇ\s\[\]-]/g, '');
 
-        if (/formateur/i.test(rawAgentText)) {
-            rawAgentText = rawAgentText.replace(/formateur/gi, '').trim() + " [Formateur]";
+        if (rawAgentText.includes("Formateur")) {
+            rawAgentText = rawAgentText.replace(/Formateur/gi, '').trim() + " [Formateur]";
         }
         const nomPropre = rawAgentText.replace(/\s+/g, ' ').trim();
         const equipe = tds[1]?.textContent.trim() || "-";
@@ -1587,16 +1573,10 @@ function exporterHistoriquePDF() {
         const fin = tds[7]?.textContent.trim() || "-";
         const duree = tds[8]?.textContent.trim() || "-";
         const tdActionText = tds[9]?.textContent || "";
-        
-        // Ajout de la récupération des commentaires (11e colonne : index 10)
-        const commentaires = tds[10]?.textContent.trim() || "-";
-
         let estCloture = false;
-        const timestampSaisie = parseDateFR(dateSaisie);
-
         if (tdActionText.includes("Saisi") && !tdActionText.includes("à Saisir")) {
             estCloture = true;
-        } else if (timestampRefWact && timestampSaisie && timestampSaisie <= timestampRefWact) {
+        } else if (dateRefWact && dateSaisie !== "-" && dateSaisie <= dateRefWact) {
             estCloture = true;
         } else if (tr.classList.contains("ligne-cloturee")) {
             estCloture = true;
@@ -1607,8 +1587,7 @@ function exporterHistoriquePDF() {
         return [nomPropre, equipe, dateFormation, dateSaisie, activite, theme, debut, fin, duree, statutTexte, commentaires];
     });
 
-    // Tri chronologique décroissant fiable
-    lignes.sort((a, b) => parseDateFR(b[2]) - parseDateFR(a[2]));
+    lignes.sort((a, b) => new Date(b[2]) - new Date(a[2]));
 
     doc.autoTable({
         startY: 22,
@@ -1620,10 +1599,10 @@ function exporterHistoriquePDF() {
         didParseCell: function(data) {
             if (data.section === 'body' && data.column.index === 9) {
                 if (data.cell.raw === "Web@ct Saisi") {
-                    data.cell.styles.textColor =;
+                    data.cell.styles.textColor = [22, 163, 74];
                     data.cell.styles.fontStyle = 'bold';
                 } else if (data.cell.raw === "Web@ct à Saisir") {
-                    data.cell.styles.textColor =;
+                    data.cell.styles.textColor = [220, 38, 38];
                     data.cell.styles.fontStyle = 'bold';
                 }
             }
@@ -1632,6 +1611,7 @@ function exporterHistoriquePDF() {
 
     doc.save(`Historique_FMPA_${new Date().toISOString().slice(0, 10)}.pdf`);
 }
+
 
 
 // --- GESTION DU BILAN & FICHE ÉQUIPE ---
