@@ -1334,7 +1334,7 @@ function afficherHistorique() {
 
         const duree = typeof calculerDureeEntreHeures === "function" ? calculerDureeEntreHeures(row.heureDebut, row.heureFin) : "0";
 
-        if (indexEnEdition === realIndex && estAdminDeverrouille && !estCloture) {
+                if (indexEnEdition === realIndex && estAdminDeverrouille && !estCloture) {
             tr.classList.add("tr-editing");
 
             let optionsFormations = (catalogueInitial || []).map(f => {
@@ -1346,7 +1346,7 @@ function afficherHistorique() {
                 <td>${nomHtml}</td>
                 <td>${escapeHtml(equipeAgent)}</td>
                 <td>${escapeHtml(row.date)}</td>
-                <td>${escapeHtml(dateSaisieSeule)}</td>
+                <td><input type="date" id="edit-datesaisie-${realIndex}" class="input-inline" value="${escapeHtml(dateSaisieSeule !== '-' ? dateSaisieSeule : '')}"></td>
                 <td id="edit-activite-${realIndex}"><strong>${escapeHtml(activite)}</strong></td>
                 <td>
                     <select id="edit-formation-${realIndex}" class="input-inline" onchange="majActiviteEdition(${realIndex})">
@@ -1371,7 +1371,9 @@ function afficherHistorique() {
                     >${escapeHtml(row.commentaires || "")}</textarea>
                 </td>
             `;
-        } else {
+        }
+ 
+        else {
             let colActions = "";
             if (estCloture) {
                 colActions = `<span class="badge-cloture">🔒 Web@ct Saisi 🔵</span>`;
@@ -1481,12 +1483,13 @@ function calculerDureeEdition(index) {
 }
 
 async function sauvegarderLigneHistorique(index) {
+    const nDateSaisie = document.getElementById(`edit-datesaisie-${index}`)?.value;
     const nFormation = document.getElementById(`edit-formation-${index}`)?.value;
     const nDebut = document.getElementById(`edit-hdebut-${index}`)?.value;
     const nFin = document.getElementById(`edit-hfin-${index}`)?.value;
 
-    if (!nFormation || !nDebut || !nFin) {
-        alert("Veuillez renseigner tous les champs.");
+    if (!nDateSaisie || !nFormation || !nDebut || !nFin) {
+        alert("Veuillez renseigner tous les champs (Date Saisie, Formation, Début et Fin).");
         return;
     }
 
@@ -1494,7 +1497,12 @@ async function sauvegarderLigneHistorique(index) {
     item.formation = nFormation;
     item.heureDebut = nDebut;
     item.heureFin = nFin;
-    item.dateSaisie = typeof obtenirDateSaisie === "function" ? obtenirDateSaisie() : item.dateSaisie;
+
+    // Conserve l'heure existante (ou 00:00:00 par défaut) avec la nouvelle date choisie
+    const heureExistante = (item.dateSaisie && item.dateSaisie.includes(" ")) 
+        ? item.dateSaisie.split(" ")[1] 
+        : "00:00:00";
+    item.dateSaisie = `${nDateSaisie} ${heureExistante}`;
 
     indexEnEdition = null;
 
@@ -1506,6 +1514,7 @@ async function sauvegarderLigneHistorique(index) {
         await enregistrerFichierXLSX();
     }
 }
+
 
 async function supprimerLigneHistorique(index) {
     if (!estAdminDeverrouille) return;
