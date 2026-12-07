@@ -1524,6 +1524,11 @@ async function supprimerLigneHistorique(index) {
 }
 
 function exporterHistoriquePDF() {
+    if (!window.jspdf || !window.jspdf.jsPDF) {
+        alert("La bibliothèque jsPDF n'est pas chargée.");
+        return;
+    }
+
     const tbody = document.getElementById("tbody-historique");
     if (!tbody) {
         alert("Impossible de trouver le tableau d'historique.");
@@ -1531,6 +1536,7 @@ function exporterHistoriquePDF() {
     }
 
     const trs = Array.from(tbody.querySelectorAll("tr"));
+    // Ignore le message "Aucune donnée" (qui n'a qu'un seul <td> avec colspan="11")
     const lignesVisibles = trs.filter(tr => {
         return tr.querySelectorAll("td").length > 1 && tr.style.display !== "none";
     });
@@ -1539,9 +1545,6 @@ function exporterHistoriquePDF() {
         alert("Aucune donnée à exporter.");
         return;
     }
-
-    const inputRefWact = document.getElementById("hist-ref-wact");
-    const dateRefWact = inputRefWact ? inputRefWact.value : "";
 
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
@@ -1554,55 +1557,70 @@ function exporterHistoriquePDF() {
         "Activité", "Thème / Module", "Début", "Fin", "Durée", "Statut", "Commentaires"
     ];
 
+    // Extraction directe dans l'ordre exact affiché à l'écran
     const lignes = lignesVisibles.map(tr => {
         const tds = tr.querySelectorAll("td");
 
+        // 1. Nettoyage du nom de l'agent (retire les émojis, garde accents/apostrophes)
         let rawAgentText = tds[0]?.innerText || tds[0]?.textContent || "-";
-        rawAgentText = rawAgentText.replace(/[\u{1F300}-\u{1F9FF}]/gu, '').replace(/[^\x00-\x7FàâäéèêëîïôöùûüçÀÂÄÉÈÊËÎÏÔÖÙÛÜÇ\s\[\]-]/g, '');
+        rawAgentText = rawAgentText.replace(/[\p{Extended_Pictographic}]/gu, '');
 
-        if (rawAgentText.includes("Formateur")) {
-            rawAgentText = rawAgentText.replace(/Formateur/gi, '').trim() + " [Formateur]";
+        if (/formateur/i.test(rawAgentText)) {
+            rawAgentText = rawAgentText.replace(/formateur/gi, '').trim() + " [Formateur]";
         }
         const nomPropre = rawAgentText.replace(/\s+/g, ' ').trim();
+
         const equipe = tds[1]?.textContent.trim() || "-";
         const dateFormation = tds[2]?.textContent.trim() || "-";
         const dateSaisie = tds[3]?.textContent.trim() || "-";
         const activite = tds[4]?.textContent.trim() || "-";
-        const theme = tds[5]?.textContent.trim() || "-";
-        const debut = tds[6]?.textContent.trim() || "-";
-        const fin = tds[7]?.textContent.trim() || "-";
-        const duree = tds[8]?.textContent.trim() || "-";
-        const tdActionText = tds[9]?.textContent || "";
-        let estCloture = false;
-        if (tdActionText.includes("Saisi") && !tdActionText.includes("à Saisir")) {
-            estCloture = true;
-        } else if (dateRefWact && dateSaisie !== "-" && dateSaisie <= dateRefWact) {
-            estCloture = true;
-        } else if (tr.classList.contains("ligne-cloturee")) {
-            estCloture = true;
-        }
+        
+        // Gestion du cas où une ligne est en cours d'édition (<select> ou <input>)
+        const selectForm = tds[5]?.querySelector("select");
+        const theme = selectForm ? selectForm.value : (tds[5]?.textContent.trim() || "-");
 
+        const inputDebut = tds[6]?.querySelector("input");
+        const debut = inputDebut ? inputDebut.value : (tds[6]?.textContent.trim() || "-");
+
+        const inputFin = tds[7]?.querySelector("input");
+        const fin = inputFin ? inputFin.value : (tds[7]?.textContent.trim() || "-");
+
+        const duree = tds[8]?.textContent.trim() || "-";
+
+        // 2. Statut identique à l'écran (via la classe tr-cloture ou le texte du badge)
+        const tdActionText = tds[9]?.textContent || "";
+        const estCloture = tr.classList.contains("tr-cloture") || 
+                           (tdActionText.includes("Saisi") && !tdActionText.includes("à Saisir"));
         const statutTexte = estCloture ? "Web@ct Saisi" : "Web@ct à Saisir";
 
-        return [nomPropre, equipe, dateFormation, dateSaisie, activite, theme, debut, fin, duree, statutTexte];
-    });
+        // 3. Récupération du commentaire depuis le <textarea> (si ouvert) ou le <span> (si clôturé)
+        const textareaComm = tds[10]?.querySelector("textarea");
+        const commentaires = textareaComm 
+            ? (textareaComm.value.trim() || "-") 
+            : (tds[10]?.textContent.trim() || "-");
 
-    lignes.sort((a, b) => new Date(b[2]) - new Date(a[2]));
+        return [nomPropre, equipe, dateFormation, dateSaisie, activite, theme, debut, fin, duree, statutTexte, commentaires];
+    });
 
     doc.autoTable({
         startY: 22,
         head: [colonnes],
         body: lignes,
         theme: "striped",
-        styles: { fontSize: 8, cellPadding: 2 },
+        styles: { fontSize: 7.5, cellPadding: 2, overflow: 'linebreak' },
         headStyles: { fillColor: [30, 41, 59] },
+        columnStyles: {
+            0: { cellWidth: 32 }, // Agent
+            5: { cellWidth: 38 }, // Thème / Module
+            10: { cellWidth: 40 } // Commentaires (évite d'écraser les autres colonnes)
+        },
         didParseCell: function(data) {
             if (data.section === 'body' && data.column.index === 9) {
                 if (data.cell.raw === "Web@ct Saisi") {
-                    data.cell.styles.textColor = [22, 163, 74];
+                    data.cell.styles.textColor =;
                     data.cell.styles.fontStyle = 'bold';
                 } else if (data.cell.raw === "Web@ct à Saisir") {
-                    data.cell.styles.textColor = [220, 38, 38];
+                    data.cell.styles.textColor =;
                     data.cell.styles.fontStyle = 'bold';
                 }
             }
@@ -1611,6 +1629,7 @@ function exporterHistoriquePDF() {
 
     doc.save(`Historique_FMPA_${new Date().toISOString().slice(0, 10)}.pdf`);
 }
+
 
 
 
