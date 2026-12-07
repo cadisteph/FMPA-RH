@@ -1584,7 +1584,7 @@ function exporterHistoriquePDF() {
 
         const statutTexte = estCloture ? "Web@ct Saisi" : "Web@ct à Saisir";
 
-        return [nomPropre, equipe, dateFormation, dateSaisie, activite, theme, debut, fin, duree, statutTexte, commentaires];
+        return [nomPropre, equipe, dateFormation, dateSaisie, activite, theme, debut, fin, duree, statutTexte];
     });
 
     lignes.sort((a, b) => new Date(b[2]) - new Date(a[2]));
