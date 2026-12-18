@@ -1867,14 +1867,15 @@ function genererFicheEquipe() {
 
                 if (estDispense || quotaAgent === 0) return;
 
-                let hFaites = 0;
+               let hFaites = 0;
                 if (Array.isArray(historiqueSaisiesFMPA)) {
                     hFaites = historiqueSaisiesFMPA
                         .filter(s => {
-                            const sMat = String(s.matricule || '');
+                            const sMat = String(s.matricule || '').trim();
                             const sForm = epurer(s.formation || '');
-                            return (sMat === ap.matricule) && 
-                                   (sForm === keyForm || sForm.includes(keyForm) || keyForm.includes(sForm) || (f.id && s.formation === f.id));
+                            // Correspondance stricte : soit le même ID, soit exactement le même libellé épuré
+                            return (sMat === String(ap.matricule || '').trim()) && 
+                                   (sForm === keyForm || (f.id && String(s.formation || '').trim() === String(f.id).trim()));
                         })
                         .reduce((sum, s) => sum + calculerDureesSaisie(s), 0);
                 }
