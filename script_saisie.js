@@ -704,8 +704,11 @@ function reconstruireCumulsDepuisHistorique() {
 }
 
 function trouverFormationHistorique(valeur) {
-    const texte = valeurTexte(valeur);
-    return catalogueInitial.find(f => f.id === texte || f.libelle === texte);
+    const texte = String(valeur || '').trim().toLowerCase();
+    return catalogueInitial.find(f => 
+        String(f.id || '').trim().toLowerCase() === texte || 
+        String(f.libelle || '').trim().toLowerCase() === texte
+    );
 }
 
 function toggleAgent(idAgent) {
@@ -2183,17 +2186,19 @@ function genererFicheAgent() {
 
             if (estDispense || quotaRequis === 0) return;
 
-            let hFaites = 0;
-            if (Array.isArray(historiqueSaisiesFMPA)) {
-                hFaites = historiqueSaisiesFMPA
-                    .filter(s => {
-                        const sMat = String(s.matricule || '');
-                        const sForm = epurer(s.formation || '');
-                        return (sMat === String(matriculeAgent)) && 
-                               (sForm === keyForm || sForm.includes(keyForm) || keyForm.includes(sForm) || (f.id && s.formation === f.id));
-                    })
-                    .reduce((sum, s) => sum + calculerDureesSaisie(s), 0);
-            }
+            // À remplacer dans genererFicheAgent() :
+let hFaites = 0;
+if (Array.isArray(historiqueSaisiesFMPA)) {
+    hFaites = historiqueSaisiesFMPA
+        .filter(s => {
+            const sMat = String(s.matricule || '').trim();
+            const sForm = epurer(s.formation || '');
+            // Correspondance stricte : soit le même ID, soit exactement le même libellé épuré
+            return (sMat === String(matriculeAgent).trim()) && 
+                   (sForm === keyForm || (f.id && String(s.formation).trim() === String(f.id).trim()));
+        })
+        .reduce((sum, s) => sum + calculerDureesSaisie(s), 0);
+}
 
             hFaites = Math.round(hFaites * 10) / 10;
             quotaRequis = Math.round(quotaRequis * 10) / 10;
